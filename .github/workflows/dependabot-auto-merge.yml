@@ -1,8 +1,7 @@
 name: Dependabot auto-merge
 
-# Low-risk Dependabot updates merge on their own once the required checks pass:
-# semver patch/minor bumps of dependencies already at 1.0 or later.
-# Major updates and 0.x dependencies keep waiting for a human review.
+# Signed Dependabot updates within an existing stable major version can merge
+# when repository requirements pass.
 on: pull_request
 
 permissions: {}
@@ -14,51 +13,82 @@ concurrency:
 jobs:
   auto-merge:
     name: Auto-merge low-risk update
-    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'dayanruben/agent-skills'
-    runs-on: ubuntu-latest
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.repository == 'dayanruben/agent-skills'
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      contents: write # merge the pull request once checks pass
-      pull-requests: write # approve and enable auto-merge on the pull request
+      contents: write # Merge the approved update when branch requirements pass.
+      pull-requests: write # Enable auto-merge on the verified Dependabot pull request.
     steps:
-      - name: Read update metadata
-        id: meta
-        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
-
-      - name: Classify risk
+      - name: Verify and classify the Dependabot commit
         id: risk
+        shell: bash
         env:
-          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
-          PREVIOUS_VERSION: ${{ steps.meta.outputs.previous-version }}
-          DEPENDENCY_TYPE: ${{ steps.meta.outputs.dependency-type }}
-          ECOSYSTEM: ${{ steps.meta.outputs.package-ecosystem }}
-          ALLOWED_DEPENDENCY_TYPES: "*"
-          ALWAYS_ECOSYSTEMS: ""
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          low_risk=false
-          case "$UPDATE_TYPE" in
-            version-update:semver-patch|version-update:semver-minor) low_risk=true ;;
-          esac
-          case "$PREVIOUS_VERSION" in
-            0.*|v0.*) low_risk=false ;;
-          esac
-          if [ "$low_risk" = true ] && [ "$ALLOWED_DEPENDENCY_TYPES" != "*" ]; then
-            case " $ALWAYS_ECOSYSTEMS " in
-              *" $ECOSYSTEM "*) ;;
-              *)
-                case " $ALLOWED_DEPENDENCY_TYPES " in
-                  *" $DEPENDENCY_TYPE "*) ;;
-                  *) low_risk=false ;;
-                esac
-                ;;
-            esac
-          fi
-          echo "Update $UPDATE_TYPE from $PREVIOUS_VERSION ($ECOSYSTEM, $DEPENDENCY_TYPE): low-risk=$low_risk"
-          echo "low-risk=$low_risk" >> "$GITHUB_OUTPUT"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/commits?per_page=2" \
+            > "$RUNNER_TEMP/dependabot-commits.json"
+          python3 - "$RUNNER_TEMP/dependabot-commits.json" <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import sys
+
+          def is_low_risk(commits, head_sha):
+              if len(commits) != 1:
+                  return False
+
+              head = commits[0]
+              author = head.get("author") or {}
+              committer = head.get("committer") or {}
+              commit = head["commit"]
+              if (
+                  head.get("sha") != head_sha
+                  or author.get("login") != "dependabot[bot]"
+                  or author.get("type") != "Bot"
+                  or committer.get("login") != "web-flow"
+                  or not (commit.get("verification") or {}).get("verified")
+              ):
+                  return False
+
+              message = commit["message"]
+              subject = message.split("\n", 1)[0]
+              update = re.fullmatch(
+                  r"(?:[a-z]+(?:\([^)]+\))?: )?bump \S+ from "
+                  r"v?([0-9]+\.[0-9]+\.[0-9]+) to v?([0-9]+\.[0-9]+\.[0-9]+)",
+                  subject,
+                  re.IGNORECASE,
+              )
+              if update is None:
+                  return False
+
+              previous, current = (
+                  tuple(map(int, version.split("."))) for version in update.groups()
+              )
+              if previous[0] == 0 or previous[0] != current[0] or current <= previous:
+                  return False
+
+              kind = "minor" if previous[1] != current[1] else "patch"
+              trailers = re.findall(r"^  update-type: (\S+)$", message, re.MULTILINE)
+              return trailers == [f"version-update:semver-{kind}"]
+
+          if __name__ == "__main__":
+              commits = json.loads(Path(sys.argv[1]).read_text())
+              low_risk = is_low_risk(commits, os.environ["HEAD_SHA"])
+              with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
+                  output.write(f"low_risk={str(low_risk).lower()}\n")
+          PY
 
       - name: Enable auto-merge
-        if: steps.risk.outputs.low-risk == 'true'
+        if: steps.risk.outputs.low_risk == 'true'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
-        run: gh pr merge --auto --squash "$PR_URL"
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: gh pr merge --auto --squash --match-head-commit "$HEAD_SHA" "$PR_URL"
