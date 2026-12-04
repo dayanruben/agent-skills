@@ -6,6 +6,7 @@ Reusable [Agent Skills](https://agentskills.io/specification) for software engin
 
 | Skill | Use it for |
 | --- | --- |
+| [agent-instruction-audit](skills/agent-instruction-audit/SKILL.md) | Replace enforceable agent instructions with code and checks, then use a blinded ablation to decide which text to keep. |
 | [github-actions-security](skills/github-actions-security/SKILL.md) | Audit and harden GitHub Actions against outside threats across nine control areas. |
 
 ## Use a skill
@@ -24,11 +25,16 @@ To inspect the catalog without installing:
 npx skills add dayanruben/agent-skills --list
 ```
 
-The CLI defaults to project installation and lets you choose an agent. For reproducible installs, append `@` and a reviewed full commit SHA to `dayanruben/agent-skills`. See [the official CLI reference](https://github.com/vercel-labs/skills/blob/main/docs/commands.md) for agent selection, installation scopes and update behavior. Directory compatibility does not imply a skills.sh ranking or security endorsement; listings follow user installations as described in [its FAQ](https://www.skills.sh/docs/faq).
+The CLI defaults to project installation. Add `--global --agent '*'` to install the selected skill for all supported agents with a user-level skills directory. For reproducible installs, append `@` and a reviewed full commit SHA to `dayanruben/agent-skills`. See [the official CLI reference](https://github.com/vercel-labs/skills/blob/main/docs/commands.md) for agent selection, installation scopes and update behavior. Directory compatibility does not imply a skills.sh ranking or security endorsement; listings follow user installations as described in [its FAQ](https://www.skills.sh/docs/faq).
 
 Alternatively, clone the repository and copy the complete `skills/<name>/` directory to your agent's supported location, preserving references and license. For Codex, user-level skills can use `~/.agents/skills/<name>/`; consult [the current documentation](https://developers.openai.com/codex/skills) for discovery behavior. Storage in this repository alone does not activate a skill.
 
-Example invocation after setup:
+### Example invocations
+
+```text
+Use $agent-instruction-audit to audit this repo's agent-facing text.
+Move enforceable rules into checks, run the blinded ablation, and apply its prune rule.
+```
 
 ```text
 Use $github-actions-security to audit this repository's workflows.
