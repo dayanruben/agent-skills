@@ -8,6 +8,9 @@ Reusable [Agent Skills](https://agentskills.io/specification) for software engin
 | --- | --- |
 | [agent-instruction-audit](skills/agent-instruction-audit/SKILL.md) | Replace enforceable agent instructions with code and checks, then use a blinded ablation to decide which text to keep. |
 | [github-actions-security](skills/github-actions-security/SKILL.md) | Audit and harden GitHub Actions against outside threats across nine control areas. |
+| [migrate-post-quantum](skills/migrate-post-quantum/SKILL.md) | Inventory quantum-vulnerable public-key cryptography and plan or deliver a post-quantum migration. |
+
+`migrate-post-quantum` is vendored from Factory AI at `6f636d2`. Its MIT license and third-party notices ship with the skill. [Upstream snapshot](https://github.com/Factory-AI/migrate-post-quantum/tree/6f636d23bbcb2585ba2bcef72fcd117725a4a403) · [Notices](skills/migrate-post-quantum/NOTICE.md)
 
 ## Use a skill
 
