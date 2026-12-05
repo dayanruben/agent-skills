@@ -12,5 +12,10 @@
   },
   "devDependencies": {
     "skills": "1.9.0"
+  },
+  "overrides": {
+    "skills": {
+      "tar": "8.0.2"
+    }
   }
 }
