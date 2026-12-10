@@ -11,7 +11,7 @@
     "check:skills": "skills add . --list"
   },
   "devDependencies": {
-    "skills": "1.9.0"
+    "skills": "1.10.0"
   },
   "overrides": {
     "skills": {
